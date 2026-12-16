@@ -1,0 +1,7 @@
+streamlit>=1.40
+groq>=0.13
+pypdf>=5.0
+fastembed>=0.4
+python-dotenv>=1.0
+numpy
+scikit-learn>=1.4
