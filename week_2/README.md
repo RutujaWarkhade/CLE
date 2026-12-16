@@ -117,9 +117,3 @@ Everything is also written as JSON lines to `logs/app.log` (query, intent, laten
 | `embedder_fallback` warning | `sentence-transformers` is not installed, so the lexical hashing embedder is used. Harmless for this kind of lookup |
 | First NAV question takes a minute | It fetches every Direct-Growth equity scheme of every fund house once; later questions are cached |
 | "No listed market ticker" | The company is unlisted, or its stock symbol could not be found |
-
-## Known limitations
-
-- Holdings are a single snapshot of each fund's top disclosed positions with no weights, so holdings-based returns are an equal-weighted proxy and apply today's holdings to past periods (look-ahead bias). NAV-based returns are the better measure of what investors earned.
-- Stocks are NSE symbols (`.NS`) via Yahoo Finance; NAV data covers Direct-Plan Growth equity schemes only.
-- Short windows (a week is about 5 trading days) are noisy, and rankings describe the past only.
