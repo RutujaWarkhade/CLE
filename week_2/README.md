@@ -4,7 +4,6 @@ Upload a mutual-fund holdings PDF and ask questions about it in plain English. T
 (who holds what) and pairs it with live market data (stock prices from Yahoo Finance, fund returns from AMFI NAVs).
 Every answer shows where each number came from, and an optional LLM can only rephrase facts it was given, never invent them.
 
-> Informational research tool, not investment advice. Prices and NAVs come from third-party sources and may be delayed.
 
 ## What you can ask
 
