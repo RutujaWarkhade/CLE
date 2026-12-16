@@ -1,67 +1,126 @@
-# Investment Research Assistant
+# Context-Aware Investment Research Assistant
 
-Upload a PDF that lists the top holdings of several mutual-fund houses, then ask questions in plain English.
-It answers from **the PDF** (who holds what) plus **live market data** (stock prices and mutual-fund NAVs), and always says which is which.
+Upload a mutual-fund holdings PDF and ask questions about it in plain English. The assistant answers from the document
+(who holds what) and pairs it with live market data (stock prices from Yahoo Finance, fund returns from AMFI NAVs).
+Every answer shows where each number came from, and an optional LLM can only rephrase facts it was given, never invent them.
 
-## Example questions
-| Ask | You get |
+> Informational research tool, not investment advice. Prices and NAVs come from third-party sources and may be delayed.
+
+## What you can ask
+
+| Question | What happens |
 |---|---|
-| Does SBI hold Infosys? / Which fund houses hold Eternal? | Answer from the PDF, with page number |
-| Zomato price today | Last price, day range, delay warning |
-| 1 year return of Reliance | Stock price return (split/dividend adjusted) |
-| **Which fund house gave the most return last week?** | Fund houses ranked by NAV return |
-| **What is the best weekly return we can get?** | Best mutual-fund schemes over the past week (past performance only) |
-| best stock last week | Best stocks among the PDF's holdings |
-| Compare holdings-based returns of all fund houses | Older stock-price proxy instead of NAV |
+| *Does SBI hold Infosys?* / *Which fund houses hold Eternal?* | Answered from the PDF only |
+| *1 year return of Zomato* / *Yearly performance of Reliance Industries* | PDF facts plus stock-price returns |
+| *Paytm price today* | Last price, day range and change (delayed about 15 minutes) |
+| *Quant fund 1y return* | Per-scheme NAV returns of one fund house |
+| *Which fund house gave the most return last week?* | Fund-house leaderboard from mutual-fund NAVs |
+| *What is the best weekly return we can get?* | Best individual schemes by NAV return |
+| *Best stock last week* | Best-performing companies in the document |
+| *Compare holdings-based returns across all fund houses* | Uses the stock prices of each fund's holdings instead of NAVs |
 
-## Run it
-```bash
-# 1. create a virtual environment (once)
-python -m venv venv
+It also handles typos (*infosis*), aliases (*Zomato* = Eternal, *Paytm* = One 97 Communications), and ambiguous names
+(*HDFC*, *SBI*, *Tata*): it asks which one you mean instead of guessing. Questions like *should I buy X?* get facts, not advice.
 
-# 2. activate it (every new terminal)
-venv\Scripts\activate            # Windows (Command Prompt / PowerShell)
-source venv/bin/activate         # macOS / Linux
-# Git Bash on Windows: source venv/Scripts/activate
-# you should now see (venv) at the start of the prompt
+## Architecture
 
-# 3. install packages (once)
-pip install -r requirements.txt
+![Architecture diagram](https://raw.githubusercontent.com/RutujaWarkhade/CLE/main/week_2/Architecture%20Diagram/architecture.svg)
 
-# 4. start the app, then upload your PDF in the sidebar
-streamlit run app.py
+**Request flow**
 
-# 5. run the tests (offline: all data is faked)
-pytest -q
+1. **Understand** (`assistant.py`): finds fund houses and companies in the question (aliases, typos, ambiguity), plus the intent, period (1W, 1Y, YTD, yearly…) and ranking (best / worst).
+2. **Retrieve** (`documents.py`): looks up the matching holdings in a ChromaDB vector store built from the PDF.
+3. **Fetch facts** (`data.py`): gets stock prices (Yahoo Finance) or fund NAVs (AMFI scheme list plus mfapi.in history) through a shared, cached, retrying service.
+4. **Answer** (`assistant.py`): every fact gets a tag (`[DOC-1]`, `[MKT-2]`). With a Groq key, an LLM phrases the answer; a guardrail then checks that every sentence cites a known tag, every number exists in the facts, and there is no advice or prediction language. If any check fails, the app silently falls back to a deterministic template answer.
+
+**Design choices worth knowing**
+
+- One `MarketService` and one `NavService` are shared by all browser sessions, so the second user asking the same question is served from cache.
+- Stock history for ~150 tickers is fetched in a few batched requests, not one call per stock.
+- If a live fetch fails, the last cached copy is shown and clearly marked as stale. Nothing is ever invented.
+- A fund house's NAV return is the equal-weighted average of its Direct-Plan, Growth-option **equity** schemes (the PDF has no portfolio weights).
+
+## Project structure
+
 ```
-To leave the environment later, run `deactivate`.
+investment-research-assistant/
+├── app.py              Streamlit UI: upload, chat, compare, data, monitoring tabs
+├── assistant.py        Question understanding, retrieval, guardrails, answer building
+├── data.py             Stock prices (Yahoo) and mutual-fund NAVs (AMFI / mfapi.in), caching, return maths
+├── documents.py        PDF parsing, chunking, embeddings, ChromaDB vector store
+├── common.py           Settings (.env), JSON logging, metrics, text normalisation
+├── sample_holdings.pdf Example input document
+├── requirements.txt    Python dependencies
+├── Architecture Diagram/architecture.svg
+├── data/               Created at runtime: parsed documents, ChromaDB, caches
+└── logs/app.log        Created at runtime: JSON log lines
+```
 
-## Files (read in this order)
-| File | What it does |
-|---|---|
-| `app.py` | Streamlit screens: chat, fund-house comparison, extracted data, monitoring |
-| `assistant.py` | The brain: understands the question → fetches facts → writes the answer. Three parts: (1) question understanding, (2) guardrails + LLM, (3) orchestration and fund analytics |
-| `data.py` | All outside data. Part 1: Yahoo Finance stock prices. Part 2: mutual-fund NAVs (AMFI scheme list + mfapi.in history) |
-| `documents.py` | PDF → clean list of holdings → embeddings → ChromaDB search |
-| `common.py` | Settings, logging, metrics |
-| `tickers.json` | Company name → Yahoo ticker (edit this to fix a wrong symbol) |
-| `test_app.py` | All tests |
+## Setup
 
-## How an answer is built
-1. `assistant.py` reads the question: which fund house / company, what period, "best" or "worst", and which intent.
-2. It collects **tagged facts**: `DOC-n` from the PDF, `MKT-n` from market/NAV data, `NOTE-n` for caveats.
-3. The answer is built from those facts only. If an LLM is enabled, its draft is rejected (and the plain template used) if it cites unknown sources, invents numbers, or gives buy/sell advice.
-4. Ambiguous names (e.g. "HDFC", "Tata") trigger a clarifying question instead of a guess.
+Requires Python 3.10 or newer.
 
-## Important definitions
-* **Fund-house NAV return** = equal-weighted average NAV return of that house's *Direct-Plan, Growth, equity* schemes (list from AMFI).
-  The PDF has holdings per fund house, not per scheme, so this is the closest meaningful definition.
-* NAV is **end-of-day**: "last week" = latest NAV vs about 7 days earlier. A week is ~5 trading days, so rankings are noisy.
-* The first NAV question fetches every scheme (hundreds of requests, up to ~1 minute). Results are then cached for 3 hours.
-* Holdings-based returns are a **proxy** (today's holdings applied to the past); NAV returns are what investors actually earned.
-* Nothing here is investment advice, and rankings never predict the future.
+```bat
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+(On macOS / Linux use `source venv/bin/activate`.)
+
+Open http://localhost:8501, then either upload a holdings PDF or press **Load the sample PDF** in the sidebar.
+
+### PDF format
+
+The PDF must contain selectable text (scanned PDFs need OCR and are not supported). Each fund house is a heading
+followed by a numbered list, normally 25 holdings:
+
+```
+Parag Parikh (PPFAS)
+1. HDFC Bank
+2. Reliance Industries
+...
+```
+
+Problems (a missing heading, a list that is not 25 long, duplicate names) are shown as warnings after upload.
+
+## Configuration
+
+Create a `.env` file next to `app.py`. Everything is optional.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GROQ_API_KEY` | empty | Enables LLM phrasing. Without it answers use deterministic templates |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name |
+| `EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Used only if `sentence-transformers` is installed; otherwise a built-in hashing embedder is used |
+| `DATA_DIR`, `LOG_DIR` | `./data`, `./logs` | Where caches and logs are stored |
+| `INTRADAY_TTL_SECONDS` | 60 | Live-price cache lifetime |
+| `HISTORY_TTL_SECONDS` | 21600 | Stock-history cache lifetime (6 h) |
+| `NAV_TTL_SECONDS` / `AMFI_TTL_SECONDS` | 10800 / 43200 | NAV and scheme-list cache lifetimes |
+| `NEGATIVE_TTL_SECONDS` | 300 | How long a "no data" result is remembered |
+| `BATCH_SIZE` | 40 | Tickers per Yahoo request |
+| `NAV_WORKERS` | 8 | Parallel mfapi.in requests |
+| `MAX_SCHEMES_PER_FUND` | 0 | Cap schemes per fund house (0 = all) |
+| `MAX_COMPANIES_PER_QUERY` | 5 | Limit on companies processed in one question |
+
+## Monitoring and logs
+
+The **Monitoring** tab shows query count, API calls, cache-hit ratio and guardrail triggers, and the most recent log lines.
+Everything is also written as JSON lines to `logs/app.log` (query, intent, latency, API failures, guardrail rejections).
 
 ## Troubleshooting
-* Look at `logs/app.log` (JSON lines). `amfi_loaded` = scheme list OK; `api_failure` = a data source failed.
-* If AMFI or mfapi.in is down the app falls back to the holdings-based proxy and says so in the answer.
-* Wrong or missing price for a company → fix its symbol in `tickers.json`.
+
+| Symptom | Cause and fix |
+|---|---|
+| `AMFI scheme list contained no Direct-Growth equity schemes` | AMFI returned something other than the NAV file. Delete `data/amfi_navall.txt` and restart. The app tries two AMFI hosts and the error text now shows what came back |
+| `llm_failure` in the log | The Groq call failed. Open `logs/app.log`, find `llm_failure` and read its `error` (invalid key, rate limit or wrong `GROQ_MODEL`). The app keeps working with template answers |
+| `embedder_fallback` warning | `sentence-transformers` is not installed, so the lexical hashing embedder is used. Harmless for this kind of lookup |
+| First NAV question takes a minute | It fetches every Direct-Growth equity scheme of every fund house once; later questions are cached |
+| "No listed market ticker" | The company is unlisted, or its stock symbol could not be found |
+
+## Known limitations
+
+- Holdings are a single snapshot of each fund's top disclosed positions with no weights, so holdings-based returns are an equal-weighted proxy and apply today's holdings to past periods (look-ahead bias). NAV-based returns are the better measure of what investors earned.
+- Stocks are NSE symbols (`.NS`) via Yahoo Finance; NAV data covers Direct-Plan Growth equity schemes only.
+- Short windows (a week is about 5 trading days) are noisy, and rankings describe the past only.
