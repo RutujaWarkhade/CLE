@@ -1,0 +1,16 @@
+# Runtime
+streamlit
+pandas
+numpy
+requests
+yfinance
+chromadb
+pdfplumber
+
+# Optional (the app works without them)
+python-dotenv          # loads .env automatically
+groq                   # LLM phrasing of answers (needs GROQ_API_KEY)
+# sentence-transformers  # semantic embeddings; without it a built-in hashing embedder is used
+
+# Development
+pytest
