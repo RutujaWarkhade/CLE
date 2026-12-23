@@ -25,7 +25,7 @@ It also handles typos (*infosis*), aliases (*Zomato* = Eternal, *Paytm* = One 97
 
 ![Architecture diagram](https://github.com/RutujaWarkhade/CLE/blob/main/week_2/Architecture%20Diagram/Context-Aware%20Investment%20Research%20Architecture%20(1).png)
 
-![Architecture diagram](https://github.com/RutujaWarkhade/CLE/blob/main/week_2/Architecture%20Diagram/investment_assistant_architecture_with_files.png)
+![Architecture diagram](https://github.com/RutujaWarkhade/CLE/blob/main/week_2/Architecture%20Diagram/PDF%20Question-Answering%20Pipeline%20Flowchart.png)
 
 **Request flow**
 
